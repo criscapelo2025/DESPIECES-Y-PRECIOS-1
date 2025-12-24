@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Buscador Técnico de Repuestos</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Identity Services & GAPI -->
+    <script src="https://accounts.google.com/gsi/client" async defer onload="gisLoaded()"></script>
+    <script src="https://apis.google.com/js/api.js" async defer onload="gapiLoaded()"></script>
+    <style>
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: #f1f1f1; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #888; border-radius: 10px; }
+        #pdf-frame-1, #pdf-frame-2 { border: none; width: 100%; height: 100%; }
+    </style>
+</head>
+<body class="bg-gray-50 h-screen flex flex-col overflow-hidden text-gray-800">
+
+    <!-- Encabezado con el nombre oficial -->
+    <header class="bg-blue-800 text-white p-4 shadow-lg flex justify-between items-center">
+        <div class="flex items-center gap-3">
+            <div class="bg-white p-1.5 rounded-lg text-blue-800 shadow-sm">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+                    <circle cx="12" cy="12" r="3" />
+                </svg>
+            </div>
+            <h1 class="text-xl font-bold tracking-tight">Buscador Técnico <span class="font-normal opacity-75">| Repuestos</span></h1>
+        </div>
+        <div class="flex items-center gap-3">
+            <span id="api-status" class="hidden md:inline text-[10px] uppercase bg-blue-900 px-2 py-1 rounded tracking-widest">Cargando...</span>
+            <button id="authorize_button" onclick="handleAuthClick()" class="bg-yellow-400 text-blue-900 px-4 py-2 rounded-lg font-bold hover:bg-yellow-300 transition hidden shadow-md">Iniciar Sesión Google</button>
+            <button id="signout_button" onclick="handleSignoutClick()" class="bg-red-500 text-white px-3 py-2 rounded-lg text-sm font-semibold hidden hover:bg-red-600 transition">Salir</button>
+        </div>
+    </header>
+
+    <main class="flex-1 flex flex-col md:flex-row overflow-hidden">
+        <!-- Barra Lateral -->
+        <aside class="w-full md:w-80 bg-white border-r border-gray-200 flex flex-col shadow-inner">
+            <div class="p-4 bg-gray-50 border-b">
+                <label class="block text-xs font-bold text-gray-500 uppercase mb-2">Buscador de Despieces</label>
+                <div class="relative">
+                    <input type="text" id="search-input" placeholder="Ej: Lavadora LG..." 
+                           class="w-full pl-10 pr-4 py-3 border-2 border-gray-200 rounded-xl focus:border-blue-500 outline-none transition-all shadow-sm"
+                           onkeyup="if(event.key === 'Enter') searchFiles()">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 absolute left-3 top-3.5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                    </svg>
+                </div>
+                <button onclick="searchFiles()" class="mt-3 w-full bg-blue-600 text-white py-2.5 rounded-xl font-bold hover:bg-blue-700 shadow-md transition-all active:scale-95">
+                    Buscar en Drive
+                </button>
+            </div>
+
+            <!-- Lista de Resultados -->
+            <div id="results-list" class="flex-1 overflow-y-auto custom-scrollbar p-3 space-y-2">
+                <div class="text-center text-gray-400 mt-10 p-4">
+                    <p class="text-sm italic">Inicia sesión para acceder a tus PDFs.</p>
+                </div>
+            </div>
+            
+            <!-- Acceso a Precios -->
+            <div class="p-4 bg-blue-50 border-t border-blue-100">
+                <button onclick="searchPriceLists()" class="w-full flex items-center justify-center gap-2 bg-white border-2 border-blue-600 text-blue-600 py-2.5 rounded-xl font-bold hover:bg-blue-100 transition shadow-sm">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                    Ver Lista de Precios
+                </button>
+            </div>
+        </aside>
+
+        <!-- Sección de Visualización -->
+        <section class="flex-1 flex flex-col lg:flex-row gap-2 p-2 bg-gray-200">
+            <div class="flex-1 bg-white rounded-xl shadow-md flex flex-col overflow-hidden border border-gray-300">
+                <div class="bg-blue-50 px-4 py-2 border-b flex justify-between items-center">
+                    <span class="font-bold text-blue-800 text-[10px] uppercase tracking-tighter">Manual Seleccionado</span>
+                    <span id="current-pdf-name" class="text-[10px] text-gray-500 truncate ml-4 italic font-medium text-right max-w-[150px]">Ninguno</span>
+                </div>
+                <div id="viewer-container-1" class="flex-1 bg-gray-300 flex items-center justify-center relative">
+                    <iframe id="pdf-frame-1" class="hidden"></iframe>
+                    <div id="no-pdf-message-1" class="text-gray-500 text-sm text-center">
+                        <p class="text-3xl mb-1 opacity-20">📄</p>
+                        Manual de Despiece
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex-1 bg-white rounded-xl shadow-md flex flex-col overflow-hidden border border-gray-300">
+                <div class="bg-green-50 px-4 py-2 border-b flex justify-between items-center">
+                    <span class="font-bold text-green-800 text-[10px] uppercase tracking-tighter">Consulta de Precios</span>
+                    <span id="current-price-name" class="text-[10px] text-gray-500 truncate ml-4 italic font-medium text-right max-w-[150px]">Sin cargar</span>
+                </div>
+                <div id="viewer-container-2" class="flex-1 bg-gray-300 flex items-center justify-center relative">
+                    <iframe id="pdf-frame-2" class="hidden"></iframe>
+                    <div id="no-pdf-message-2" class="text-gray-500 text-sm text-center">
+                        <p class="text-3xl mb-1 opacity-20">💰</p>
+                        Lista de Precios
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Overlay de Carga -->
+    <div id="loading-overlay" class="fixed inset-0 bg-blue-900/40 hidden flex items-center justify-center z-50 backdrop-blur-sm">
+        <div class="bg-white p-6 rounded-2xl flex flex-col items-center gap-3 shadow-2xl">
+            <div class="animate-spin rounded-full h-10 w-10 border-4 border-blue-600 border-t-transparent"></div>
+            <p id="loading-text" class="font-bold text-blue-900">Buscando...</p>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * CONFIGURACIÓN DE CREDENCIALES
+         */
+        const CLIENT_ID = '607388617676-81f747bnd5s9r81g3rpvfqlo36om6de7.apps.googleusercontent.com'; 
+        const API_KEY = 'AIzaSyDxyvsz-C0-QCj34XinV9xTOx65mU-Wlok';    
+        
+        const DISCOVERY_DOC = 'https://www.googleapis.com/discovery/v1/apis/drive/v3/rest';
+        const SCOPES = 'https://www.googleapis.com/auth/drive.metadata.readonly https://www.googleapis.com/auth/drive.readonly';
+
+        let tokenClient;
+        let gapiInited = false;
+        let gisInited = false;
+
+        function gapiLoaded() { gapi.load('client', async () => {
+            try {
+                await gapi.client.init({ apiKey: API_KEY, discoveryDocs: [DISCOVERY_DOC] });
+                gapiInited = true;
+                checkReady();
+            } catch (e) { console.error("Error GAPI:", e); }
+        });}
+
+        function gisLoaded() {
+            try {
+                tokenClient = google.accounts.oauth2.initTokenClient({
+                    client_id: CLIENT_ID, scope: SCOPES, callback: '', 
+                });
+                gisInited = true;
+                checkReady();
+            } catch (e) { console.error("Error GIS:", e); }
+        }
+
+        function checkReady() {
+            if (gapiInited && gisInited) {
+                document.getElementById('authorize_button').classList.remove('hidden');
+                document.getElementById('api-status').innerText = "CONECTADO";
+            }
+        }
+
+        function handleAuthClick() {
+            tokenClient.callback = async (resp) => {
+                if (resp.error) return;
+                document.getElementById('signout_button').classList.remove('hidden');
+                document.getElementById('authorize_button').classList.add('hidden');
+                document.getElementById('results-list').innerHTML = '<div class="text-center text-blue-500 mt-10 italic p-4 text-sm font-medium">✅ Listo para buscar.</div>';
+            };
+            tokenClient.requestAccessToken({prompt: gapi.client.getToken() === null ? 'consent' : ''});
+        }
+
+        function handleSignoutClick() {
+            const token = gapi.client.getToken();
+            if (token !== null) {
+                google.accounts.oauth2.revoke(token.access_token);
+                gapi.client.setToken('');
+                location.reload();
+            }
+        }
+
+        async function searchFiles() {
+            const query = document.getElementById('search-input').value.trim();
+            if (!query || !gapi.client.getToken()) return;
+            showLoading(true, "Buscando en Drive...");
+            try {
+                const response = await gapi.client.drive.files.list({
+                    'q': `name contains '${query.replace(/'/g, "\\'")}' and mimeType = 'application/pdf' and trashed = false`,
+                    'fields': 'files(id, name, iconLink)', 'pageSize': 30
+                });
+                const container = document.getElementById('results-list');
+                container.innerHTML = '';
+                if (response.result.files && response.result.files.length > 0) {
+                    response.result.files.forEach(file => {
+                        const div = document.createElement('div');
+                        div.className = "p-3 bg-white border border-gray-100 rounded-xl hover:border-blue-400 hover:shadow-sm cursor-pointer flex items-center gap-3 transition-all";
+                        div.onclick = () => loadPdf(file.id, file.name, 1);
+                        div.innerHTML = `<div class="bg-red-50 p-1 rounded shadow-sm"><img src="${file.iconLink}" class="w-4 h-4"></div><p class="text-sm truncate flex-1 font-medium text-gray-700">${file.name}</p>`;
+                        container.appendChild(div);
+                    });
+                } else { container.innerHTML = '<p class="text-center text-gray-400 mt-10 text-xs italic">No se encontraron archivos.</p>'; }
+            } catch (err) { console.error(err); }
+            finally { showLoading(false); }
+        }
+
+        async function searchPriceLists() {
+            if (!gapi.client.getToken()) return;
+            showLoading(true, "Cargando precios...");
+            try {
+                const response = await gapi.client.drive.files.list({
+                    'q': `name contains 'precio' and trashed = false`, 'fields': 'files(id, name)', 'pageSize': 5
+                });
+                if (response.result.files.length > 0) loadPdf(response.result.files[0].id, response.result.files[0].name, 2);
+                else alert("No se encontró ningún archivo que contenga 'precio'.");
+            } catch (e) { console.error(e); }
+            finally { showLoading(false); }
+        }
+
+        function loadPdf(fileId, fileName, panel) {
+            const frame = document.getElementById(`pdf-frame-${panel}`);
+            const msg = document.getElementById(`no-pdf-message-${panel}`);
+            const label = document.getElementById(panel === 1 ? 'current-pdf-name' : 'current-price-name');
+            frame.src = `https://drive.google.com/file/d/${fileId}/preview`;
+            frame.classList.remove('hidden');
+            msg.classList.add('hidden');
+            label.innerText = fileName;
+        }
+
+        function showLoading(show, txt) {
+            document.getElementById('loading-text').innerText = txt;
+            document.getElementById('loading-overlay').classList.toggle('hidden', !show);
+        }
+    </script>
+</body>
+</html>
